@@ -1,0 +1,52 @@
+name: Build IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Normalize app icon
+        run: |
+          ICON=Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          sips -z 1024 1024 "$ICON"
+          sips -s format jpeg "$ICON" --out /tmp/icon.jpg
+          sips -s format png /tmp/icon.jpg --out "$ICON"
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build
+        run: |
+          xcodebuild \
+            -project SleepWise.xcodeproj \
+            -scheme SleepWise \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination generic/platform=iOS \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/SleepWise.app Payload/
+          zip -qr SleepWise.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SleepWise-ipa
+          path: SleepWise.ipa
